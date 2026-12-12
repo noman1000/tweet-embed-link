@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tweet Embed Link
 // @namespace    https://github.com/noman1000/tweet-embed-link
-// @version      0.1.1
+// @version      0.1.2
 // @author       noman1000
 // @license      MIT
 // @homepageURL  https://github.com/noman1000/tweet-embed-link
@@ -319,17 +319,19 @@
 
   let warned = false;
   function scan() {
-    let found = 0;
     for (const article of articles()) {
       const bar = actionBar(article);
-      if (!bar) continue;
-      found++;
-      if (bar.querySelector(':scope > .tel-wrap')) continue;
-      bar.appendChild(makeButton());
-    }
-    if (!found && !warned && document.querySelector('article')) {
-      warned = true;
-      console.warn('[tweet-embed-link] posts are on the page but no action bar matched — X markup may have changed');
+      if (bar) {
+        if (!bar.querySelector(':scope > .tel-wrap')) bar.appendChild(makeButton());
+        continue;
+      }
+      // Only a real miss: X's action buttons are present but no bar was found.
+      // Articles that are still loading, or emptied by other extensions, have no
+      // buttons and are skipped silently.
+      if (!warned && ownActions(article).length >= 2) {
+        warned = true;
+        console.warn('[tweet-embed-link] post has action buttons but no bar matched — X markup may have changed', article);
+      }
     }
   }
 
@@ -343,7 +345,7 @@
     });
   });
 
-  console.info('[tweet-embed-link] loaded v0.1.1');
+  console.info('[tweet-embed-link] loaded v0.1.2');
   registerMenu();
   scan();
   observer.observe(document.body, { childList: true, subtree: true });
