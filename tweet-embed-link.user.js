@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tweet Embed Link
 // @namespace    https://github.com/noman1000/tweet-embed-link
-// @version      0.1.2
+// @version      0.1.3
 // @author       noman1000
 // @license      MIT
 // @homepageURL  https://github.com/noman1000/tweet-embed-link
@@ -103,7 +103,8 @@
   // ----------------------------------------------------------------- styles
 
   const CSS = `
-    .tel-wrap { display: flex; align-items: center; justify-content: flex-start; }
+    /* Negative margin keeps the 34px hit area from making a short bar taller. */
+    .tel-wrap { display: flex; align-items: center; justify-content: flex-start; margin: -7px 0; }
     .tel-btn {
       display: inline-flex; align-items: center; justify-content: center;
       width: 34px; height: 34px; margin: 0; padding: 0;
@@ -181,19 +182,26 @@
 
   const STATUS_RE = /^\/([A-Za-z0-9_]{1,15})\/status\/(\d+)/;
 
-  // The post's own permalink is the <a> wrapping its <time>. Quoted posts render
-  // inside a div[role="link"], so anchors in there are skipped.
+  // The post's own permalink is its timestamp link: an <a> wrapping a <time>
+  // (older layout) or an <a id="…-time"> (newer layout). The post's header
+  // comes before any quoted post in the DOM, so the first match is its own.
+  // Quoted posts in the older layout render inside a div[role="link"].
+  function isTimeLink(a) {
+    return !!a.querySelector('time') || /-time$/.test(a.id);
+  }
+
   function getStatus(article) {
     for (const a of article.querySelectorAll('a[href*="/status/"]')) {
       if (a.closest('article') !== article) continue;
-      if (!a.querySelector('time')) continue;
+      if (!isTimeLink(a)) continue;
       if (a.closest('div[role="link"]')) continue;
       const m = (a.getAttribute('href') || '').match(STATUS_RE);
       if (m) return { user: m[1], id: m[2] };
     }
-    // Focused post on its own page may not link its timestamp.
+    // The focused post on its own page may not link its timestamp; every other
+    // post there (parents, replies) does, so a post with none is the focused one.
     const m = location.pathname.match(STATUS_RE);
-    if (m && article.matches('[tabindex="-1"]')) return { user: m[1], id: m[2] };
+    if (m) return { user: m[1], id: m[2] };
     return null;
   }
 
@@ -280,12 +288,16 @@
     return wrap;
   }
 
-  // X's action buttons (reply / repost / like / bookmark / share). Their
-  // data-testids have been stabler than the surrounding markup.
+  // X's action buttons (reply / repost / like / bookmark / share), in the older
+  // data-testid markup and the newer data-engagement-action markup. These have
+  // been stabler than the surrounding layout. ("media" also uses
+  // data-engagement-action but is the photo link, not part of the bar.)
   const ACTION_SEL = [
     '[data-testid="reply"]', '[data-testid="retweet"]', '[data-testid="unretweet"]',
     '[data-testid="like"]', '[data-testid="unlike"]', '[data-testid="bookmark"]',
     '[data-testid="removeBookmark"]',
+    '[data-engagement-action="reply"]', '[data-engagement-action="retweet"]',
+    '[data-engagement-action="like"]', '[data-engagement-action="share"]',
   ].join(',');
 
   function ownActions(article) {
@@ -345,7 +357,7 @@
     });
   });
 
-  console.info('[tweet-embed-link] loaded v0.1.2');
+  console.info('[tweet-embed-link] loaded v0.1.3');
   registerMenu();
   scan();
   observer.observe(document.body, { childList: true, subtree: true });
