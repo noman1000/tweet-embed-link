@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tweet Embed Link
 // @namespace    https://github.com/noman1000/tweet-embed-link
-// @version      0.1.0
+// @version      0.1.1
 // @author       noman1000
 // @license      MIT
 // @homepageURL  https://github.com/noman1000/tweet-embed-link
@@ -280,19 +280,56 @@
     return wrap;
   }
 
-  function actionBar(article) {
-    const groups = article.querySelectorAll('[role="group"]');
-    for (let i = groups.length - 1; i >= 0; i--) {
-      if (groups[i].closest('article') === article) return groups[i];
-    }
-    return null;
+  // X's action buttons (reply / repost / like / bookmark / share). Their
+  // data-testids have been stabler than the surrounding markup.
+  const ACTION_SEL = [
+    '[data-testid="reply"]', '[data-testid="retweet"]', '[data-testid="unretweet"]',
+    '[data-testid="like"]', '[data-testid="unlike"]', '[data-testid="bookmark"]',
+    '[data-testid="removeBookmark"]',
+  ].join(',');
+
+  function ownActions(article) {
+    return [...article.querySelectorAll(ACTION_SEL)].filter((el) => el.closest('article') === article);
   }
 
+  function actionBar(article) {
+    // Preferred: the role="group" bar that holds this post's own buttons.
+    const groups = article.querySelectorAll('[role="group"]');
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const g = groups[i];
+      if (g.closest('article') === article && g.querySelector(ACTION_SEL)) return g;
+    }
+    // Fallback: the lowest common ancestor of the post's action buttons.
+    const btns = ownActions(article);
+    if (btns.length < 2) return null;
+    let node = btns[0].parentElement;
+    while (node && node !== article && !btns.every((b) => node.contains(b))) node = node.parentElement;
+    return node && node !== article ? node : null;
+  }
+
+  function articles() {
+    const set = new Set(document.querySelectorAll('article[data-testid="tweet"]'));
+    // In case X drops/renames the data-testid: any article with action buttons.
+    for (const btn of document.querySelectorAll(ACTION_SEL)) {
+      const a = btn.closest('article');
+      if (a) set.add(a);
+    }
+    return set;
+  }
+
+  let warned = false;
   function scan() {
-    for (const article of document.querySelectorAll('article[data-testid="tweet"]')) {
+    let found = 0;
+    for (const article of articles()) {
       const bar = actionBar(article);
-      if (!bar || bar.querySelector(':scope > .tel-wrap')) continue;
+      if (!bar) continue;
+      found++;
+      if (bar.querySelector(':scope > .tel-wrap')) continue;
       bar.appendChild(makeButton());
+    }
+    if (!found && !warned && document.querySelector('article')) {
+      warned = true;
+      console.warn('[tweet-embed-link] posts are on the page but no action bar matched — X markup may have changed');
     }
   }
 
@@ -306,6 +343,7 @@
     });
   });
 
+  console.info('[tweet-embed-link] loaded v0.1.1');
   registerMenu();
   scan();
   observer.observe(document.body, { childList: true, subtree: true });
